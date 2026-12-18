@@ -1,177 +1,292 @@
-# GitMind AI
+# GitMind AI — GitHub Developer Intelligence Platform
 
-Analyze any public GitHub profile in seconds: repositories, languages, activity, a contribution heatmap, side-by-side comparison of two developers, and an optional AI-written developer profile (Gemini or Groq).
+GitMind AI analyzes public GitHub profiles and transforms repository activity and developer metadata into structured insights.
 
-**Live demo:** https://gitmindgitapp.vercel.app/
+It provides profile analytics, repository statistics, programming-language breakdowns, contribution activity, developer comparison, and optional AI-generated developer profiles.
 
-> The backend runs on a free hosting tier and sleeps when idle. The very first request after a long pause can take up to a minute while it wakes up; the app shows a notice while this happens. After that it responds normally.
+**Live Demo:** https://gitmindgitapp.vercel.app/
+
+**GitHub:** https://github.com/JatinCodes020304/GitMind-GitAnalyzerV.1
+
+## Overview
+
+Understanding a developer's GitHub profile often requires manually exploring repositories, programming languages, contributions, and project activity.
+
+GitMind brings these insights together in one dashboard.
+
+It also offers an optional AI-powered analysis that interprets public developer metadata to identify likely areas of focus, project types, strengths, and possible next steps.
 
 ## Features
 
-- **Profile analytics:** bio, followers, following, account age and public repository counts.
-- **Repository insights:** stars, forks, issues and sizes for original repositories (forks are listed separately and excluded from totals).
-- **Languages:** primary-language breakdown by repository count (not code volume).
-- **Activity:** recent public events.
-- **Contribution heatmap:** GitHub contribution calendar (needs a `GITHUB_TOKEN` on the backend).
-- **Compare:** put two profiles next to each other.
-- **AI developer profile (optional):** likely focus, project types, strengths, notable projects and next steps, validated against the real repositories before it is shown. See [AI-SETUP.md](AI-SETUP.md).
-- **Reliability:** in-memory caching with stale fallback, a circuit breaker and retries around GitHub, and a rolling-window rate limiter.
-- **Deep links:** every dashboard has a shareable URL, e.g. `/dashboard/torvalds` or `/compare/torvalds/gaearon`.
+### 1. GitHub Profile Analytics
 
-## Tech stack
+- Profile bio and account information.
+- Followers and following.
+- Account age.
+- Public repository statistics.
+
+### 2. Repository Insights
+
+- Repository stars and forks.
+- Open issues.
+- Repository sizes.
+- Separation of original repositories and forks.
+
+### 3. Programming Language Analysis
+
+Displays the primary-language distribution across original repositories.
+
+The language breakdown is based on repository primary-language metadata, not total lines of code.
+
+### 4. Developer Activity
+
+- Recent public GitHub events.
+- Contribution calendar and heatmap.
+- GitHub REST and GraphQL integration.
+
+The contribution heatmap requires a configured GitHub token on the backend.
+
+### 5. Developer Comparison
+
+Compare two public GitHub profiles side by side using their available public metadata.
+
+### 6. AI Developer Profile
+
+An optional AI analysis powered by Google Gemini or Groq.
+
+It generates insights about:
+
+- Likely development focus.
+- Project types.
+- Technical strengths.
+- Notable projects.
+- Suggested areas for improvement.
+
+The AI feature uses public metadata and repository information. It should not be interpreted as a verified assessment of a developer's actual coding ability.
+
+### 7. Reliability and Performance
+
+- In-memory caching.
+- Stale-data fallback.
+- Circuit breaker.
+- Retry handling.
+- Rolling-window rate limiting.
+- Case-insensitive username handling.
+
+### 8. Shareable Dashboards
+
+Individual dashboards and developer comparisons support shareable URLs.
+
+Examples:
+
+```text
+/dashboard/torvalds
+/compare/torvalds/gaearon
+```
+
+## Architecture
+
+```text
+              React Frontend
+                 (Vercel)
+                    |
+                    | REST API
+                    v
+             Spring Boot API
+                 (Render)
+                    |
+        +-----------+-----------+
+        |           |           |
+        v           v           v
+    GitHub API    AI Layer    PostgreSQL
+    REST/GraphQL  Gemini/Groq  AI Reports
+        |
+        v
+  Cache + Retry +
+  Circuit Breaker +
+  Rate Limiter
+```
+
+## Technology Stack
 
 | Layer | Technology |
-| --- | --- |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS, React Router 7, TanStack Query, Recharts |
-| Backend | Java 21, Spring Boot 3.3, Spring Data JPA, Caffeine cache, Resilience4j |
-| Database | PostgreSQL (stores generated AI reports) |
-| AI | Google Gemini and/or Groq (optional, backend only) |
-| Deployment | Docker, Render (backend), Vercel (frontend), Nginx for the Docker Compose setup |
+|---|---|
+| Frontend | React 19, TypeScript, Vite |
+| Styling | Tailwind CSS |
+| Routing | React Router 7 |
+| Data fetching | TanStack Query |
+| Charts | Recharts |
+| Backend | Java 21, Spring Boot 3.3 |
+| Persistence | Spring Data JPA |
+| Database | PostgreSQL |
+| Caching | Caffeine |
+| Resilience | Resilience4j |
+| AI | Gemini, Groq |
+| API Integration | GitHub REST and GraphQL |
+| Deployment | Vercel, Render, Docker |
 
-## How it works
+## API Endpoints
 
-```
-Browser (React, Vercel)
-   |  GET /api/github/{username}
-   |  GET /api/github/{username}/contributions
-   |  GET /api/ai/summary/{username}
-   v
-Spring Boot API (Render)
-   |-- Rate limiter (per client IP, 30 requests / 60 s)
-   |-- Cache (fresh 10 min, stale fallback up to 6 h)
-   |-- GitHub REST + GraphQL (circuit breaker + retry)
-   |-- Gemini / Groq (only when "Analyze developer" is clicked)
-   `-- PostgreSQL (AI reports, 24 h expiry)
-```
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/github/{username}` | Profile and repository analytics |
+| GET | `/api/github/{username}/contributions` | Contribution calendar |
+| GET | `/api/ai/summary/{username}` | AI-generated developer profile |
+| GET | `/actuator/health` | Backend health check |
 
-## API
+## How Reliability Is Handled
 
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/api/github/{username}` | Profile, repositories, language stats, recent events |
-| GET | `/api/github/{username}/contributions` | Contribution calendar (requires `GITHUB_TOKEN`) |
-| GET | `/api/ai/summary/{username}` | AI developer profile (requires an AI key) |
-| GET | `/actuator/health` | Health check (use this for uptime monitors) |
+GitHub API calls are subject to rate limits and network failures.
 
-Usernames are validated and normalized case-insensitively. Errors are returned as JSON with a readable `message`.
+GitMind uses several techniques to improve reliability:
 
-## Run locally
+- **Caching:** Reduces repeated requests for the same profile.
+- **Stale fallback:** Can serve previously cached information when fresh data cannot be retrieved.
+- **Retries:** Handles selected transient failures.
+- **Circuit breaker:** Prevents repeated calls to an unhealthy external service.
+- **Rate limiting:** Restricts excessive requests from individual clients.
 
-Requirements: Java 21, Maven, Node 22 and PostgreSQL.
+The backend uses a rolling-window rate limiter configured for 30 requests per 60 seconds per client.
 
-**Option 1: run each part**
+## Local Development
 
-1. Create a PostgreSQL database named `gitmind`.
-2. Backend:
-   ```bash
-   cd backend
-   mvn spring-boot:run
-   ```
-3. Frontend (new terminal):
-   ```bash
-   cd app
-   npm ci
-   npm run dev
-   ```
-4. Open http://localhost:3000. The dev server proxies `/api` to port 8080.
+### Requirements
 
-Database settings can be overridden with `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`.
+- Java 21
+- Maven
+- Node.js 22
+- PostgreSQL
 
-**Option 2: Docker Compose**
+### 1. Clone the Repository
 
 ```bash
-cp .env.example .env
-docker compose up --build
+git clone https://github.com/JatinCodes020304/GitMind-GitAnalyzerV.1.git
+cd GitMind-GitAnalyzerV.1
 ```
 
-Open http://localhost:3000. Compose starts PostgreSQL, the backend and an Nginx frontend that proxies `/api` and handles deep-link routing.
+### 2. Configure PostgreSQL
+
+Create a database named:
+
+```sql
+CREATE DATABASE gitmind;
+```
+
+Configure database credentials using environment variables:
+
+```text
+SPRING_DATASOURCE_URL
+SPRING_DATASOURCE_USERNAME
+SPRING_DATASOURCE_PASSWORD
+```
+
+### 3. Start the Backend
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+### 4. Start the Frontend
+
+Open another terminal:
+
+```bash
+cd app
+npm ci
+npm run dev
+```
+
+Open:
+
+```text
+http://localhost:3000
+```
+
+The development server proxies `/api` requests to the backend on port 8080.
 
 ## Configuration
 
-Backend environment variables (never put these in frontend variables):
-
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `GITHUB_TOKEN` | No | Enables the contribution heatmap and raises the GitHub quota from 60 to 5,000 requests/hour |
-| `GEMINI_API_KEY` | No | Enables AI profiles via Gemini |
-| `GROQ_API_KEY` | No | Enables AI profiles via Groq |
-| `AI_PROVIDER` | No | `auto` (default), `gemini` or `groq` |
-| `GROQ_MODEL` | No | Override the default Groq model |
-| `CORS_ALLOWED_ORIGINS` | For split hosting | Comma-separated frontend origins, e.g. `https://gitmindgitapp.vercel.app` |
-| `SPRING_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | Yes | PostgreSQL connection |
-
-Frontend (build-time) variable:
+Backend environment variables:
 
 | Variable | Purpose |
-| --- | --- |
-| `VITE_API_URL` | Base URL of the backend, e.g. `https://gitmind-gitanalyzerv-1.onrender.com`. Leave empty when the frontend and backend share one origin (Docker Compose, dev proxy) |
+|---|---|
+| `GITHUB_TOKEN` | Enables contribution heatmap and higher GitHub API quota |
+| `GEMINI_API_KEY` | Enables Gemini AI analysis |
+| `GROQ_API_KEY` | Enables Groq AI analysis |
+| `AI_PROVIDER` | Selects `auto`, `gemini`, or `groq` |
+| `GROQ_MODEL` | Optional Groq model override |
+| `CORS_ALLOWED_ORIGINS` | Allowed frontend origins |
+| `SPRING_DATASOURCE_URL` | PostgreSQL connection |
+| `SPRING_DATASOURCE_USERNAME` | Database username |
+| `SPRING_DATASOURCE_PASSWORD` | Database password |
 
-Keys are optional. Features whose key is missing show an explicit message instead of failing.
+Frontend build-time variable:
+
+```text
+VITE_API_URL
+```
+
+Never expose API keys or database credentials in frontend code or commit them to GitHub.
 
 ## Deployment
 
-**Backend on Render**
+### Backend — Render
 
-1. New Web Service, runtime **Docker**, root directory `backend`.
-2. Add the environment variables above, especially the database settings and `CORS_ALLOWED_ORIGINS`.
-3. Health check path: `/actuator/health`.
+- Create a new Web Service.
+- Select Docker as the runtime.
+- Set the root directory to `backend`.
+- Configure the required environment variables.
+- Set the health-check path to `/actuator/health`.
 
-**Frontend on Vercel**
+### Frontend — Vercel
 
-1. Import the repository and set the root directory to `app`.
-2. Set `VITE_API_URL` to your Render backend URL, then redeploy (Vite reads it at build time).
-3. `app/vercel.json` rewrites every path to `index.html`, so deep links such as `/dashboard/torvalds` work when opened directly or refreshed.
+- Import the GitHub repository.
+- Set the root directory to `app`.
+- Configure `VITE_API_URL` with the backend URL.
+- Deploy the frontend.
 
-**Keeping a free backend awake (optional)**
+The application also includes Docker Compose configuration for running PostgreSQL, backend, and frontend services together.
 
-Free Render services sleep after about 15 minutes without traffic. Point an uptime monitor (for example UptimeRobot, HTTP monitor, 5 minute interval) at the backend, not the frontend:
+## Testing
 
-```
-https://<your-backend>.onrender.com/actuator/health
-```
-
-Do not monitor `/api/github/...`; that would spend GitHub quota on every ping.
-
-## Tests and checks
+Backend:
 
 ```bash
-cd backend && mvn test          # backend tests
-cd app && npm run lint          # ESLint
-cd app && npm run build         # TypeScript check + production build
+cd backend
+mvn test
 ```
 
-The backend suite covers AI cache expiry and output validation, provider fallback, bounded prompts, case-insensitive caching, JSON validation errors, rate limiting (including forwarded-header bypass), fork-aware totals and GitHub error handling.
+Frontend:
 
-## Project structure
+```bash
+cd app
+npm run lint
+npm run build
+```
 
-```
-.
-├── app/                 React frontend (Vite)
-│   ├── src/pages        Landing, Search, Dashboard, Compare
-│   ├── src/components   Charts, cards, heatmap, AI summary, error and loading states
-│   ├── src/api          Axios client
-│   └── vercel.json      SPA fallback for deep links
-├── backend/             Spring Boot API
-│   └── src/main/java/com/gitmind
-│       ├── controller   REST endpoints
-│       ├── service      GitHub analysis, contributions, AI analysis
-│       ├── client       GitHub REST/GraphQL clients
-│       ├── ratelimit    Rolling-window limiter and filter
-│       ├── config       Cache, CORS, properties
-│       └── exception    JSON error handling
-├── docker-compose.yml   PostgreSQL + backend + Nginx frontend
-├── AI-SETUP.md          AI provider setup and report details
-└── CHANGES.md           Change log and verification notes
-```
+The backend tests cover AI caching, provider fallback, prompt validation, rate limiting, fork-aware repository totals, and GitHub API error handling.
 
 ## Limitations
 
-- Public GitHub data only. There is no authentication.
-- Rate limiting is per backend instance and uses the direct peer address; it ignores forwarded headers. Behind a reverse proxy you need a trusted-proxy strategy for distinct client IPs. There is no distributed limiter.
-- Repository fetches are capped at 1,000. Language charts count primary languages of original repositories, not lines of code.
-- AI reports use public metadata only (not source code, README files or private repositories) and can be inaccurate. Confidence describes how well the evidence supports the interpretation, not developer ability.
-- Free hosting means occasional cold starts on the first request.
+- The application currently analyzes public GitHub information only.
+- There is no user authentication.
+- AI reports can be inaccurate and should be treated as interpretations rather than verified conclusions.
+- Repository fetching is capped at 1,000.
+- Language charts represent repository primary languages, not lines of code.
+- Free hosting can result in cold starts.
+- Rate limiting is instance-local rather than distributed.
+
+## Future Improvements
+
+- Source-code-level repository analysis.
+- Better AI evidence attribution.
+- User authentication and saved profiles.
+- Distributed rate limiting.
+- Persistent caching.
+- Background analysis jobs.
+- More detailed repository-level engineering metrics.
 
 ## License
 
-Add a license of your choice before sharing the code publicly.
+Add a license of your choice before distributing the project under an open-source license.
